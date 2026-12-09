@@ -70,7 +70,7 @@ flowchart LR
 
 ## Security Test Suite (Proof, Not Decoration)
 
-All 16 security tests in `tests/security/` run against the **real Supabase project** as real authenticated `basic`, `gold`, `premium`, `admin`, and `anon` clients, plus real Standard Webhooks HMAC verification:
+All 17 security tests in `tests/security/` run against the **real Supabase project** as real authenticated `basic`, `gold`, `premium`, `admin`, and `anon` clients, plus real Standard Webhooks HMAC verification:
 
 | Attack / Scenario | Expected Result | Automated Test |
 | --- | --- | --- |
@@ -88,6 +88,7 @@ All 16 security tests in `tests/security/` run against the **real Supabase proje
 | Replayed webhook delivery with duplicate `webhook-id` | `HTTP 200` with `status: "ignored_duplicate"`, zero double effect | `tests/security/billing-webhooks.test.ts` — `applies signed subscription.active and ignores replayed duplicate event_id` |
 | Out-of-order older event arriving after a newer `last_event_at` | `HTTP 200` with `status: "ignored_stale"`, newer subscription state preserved | `tests/security/billing-webhooks.test.ts` — `ignores out-of-order older webhook events...` |
 | `past_due` grace window (`7d`) & `canceled` with future `ends_at` | SQL `effective_tier()` preserves tier before cutoff and drops to `none` at cutoff | `tests/security/billing-webhooks.test.ts` — `handles past_due grace window and canceled-until-period-end in SQL effective_tier()` |
+| Public demo admin attempts to modify or delete a seeded dossier | Rejected by Postgres trigger (`42501`); creating & deleting new visitor drafts still works | `tests/security/content-rls.test.ts` — `protects seeded demo items from edits/deletions while allowing admin to create and delete new drafts` |
 
 ---
 
