@@ -717,6 +717,123 @@ async function seedContent(adminUserId: string) {
   console.log(`Seeded ${seededCount} content items and bodies.`);
 }
 
+function createSamplePdfBuffer(title: string, subtitle: string): Buffer {
+  const escapePdf = (text: string) =>
+    text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+
+  const stream = [
+    "BT",
+    "/F1 18 Tf",
+    "56 730 Td",
+    `(${escapePdf("FIELDNOTES RESEARCH DOSSIER")}) Tj`,
+    "/F1 14 Tf",
+    "0 -34 Td",
+    `(${escapePdf(title.slice(0, 74))}) Tj`,
+    "/F1 11 Tf",
+    "0 -28 Td",
+    `(${escapePdf(subtitle.slice(0, 92))}) Tj`,
+    "0 -26 Td",
+    `(${escapePdf("Served from private Supabase Storage via 60-second signed URL.")}) Tj`,
+    "0 -20 Td",
+    `(${escapePdf("Direct unauthenticated or under-tiered bucket access is denied by RLS.")}) Tj`,
+    "ET",
+  ].join("\n");
+
+  const objects = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+    `4 0 obj\n<< /Length ${Buffer.byteLength(stream, "utf8")} >>\nstream\n${stream}\nendstream\nendobj\n`,
+    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+  ];
+
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, "utf8"));
+    pdf += obj;
+  }
+
+  const xrefOffset = Buffer.byteLength(pdf, "utf8");
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) {
+    pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, "utf8");
+}
+
+const SEED_MEDIA_SPECS = [
+  {
+    slug: "substation-transformer-backlog-q4",
+    filename: "fieldnotes-transformer-backlog-q4.pdf",
+    subtitle: "Premium day-zero release (+0d Premium / +7d Gold / +30d Basic)",
+  },
+  {
+    slug: "custom-silicon-tco-benchmark",
+    filename: "fieldnotes-custom-silicon-tco.pdf",
+    subtitle: "Gold early-window release (published 10 days ago)",
+  },
+  {
+    slug: "enterprise-rag-latency-audit",
+    filename: "fieldnotes-enterprise-rag-audit.pdf",
+    subtitle: "Basic archive-eligible release (published 35 days ago)",
+  },
+  {
+    slug: "global-grid-interconnection-primer",
+    filename: "fieldnotes-grid-interconnection-primer.pdf",
+    subtitle: "Open-access primer (is_free = true)",
+  },
+] as const;
+
+async function seedPrivateMedia() {
+  let count = 0;
+
+  for (const spec of SEED_MEDIA_SPECS) {
+    const { data: item } = await admin
+      .from("content_items")
+      .select("id, title")
+      .eq("slug", spec.slug)
+      .single();
+
+    if (!item) continue;
+
+    const storagePath = `seeded/${spec.slug}/${spec.filename}`;
+    const pdfBuffer = createSamplePdfBuffer(item.title, spec.subtitle);
+
+    const { error: uploadErr } = await admin.storage
+      .from("content-media")
+      .upload(storagePath, pdfBuffer, {
+        contentType: "application/pdf",
+        upsert: true,
+      });
+
+    if (uploadErr) {
+      throw new Error(`Storage upload failed for ${spec.filename}: ${uploadErr.message}`);
+    }
+
+    const { error: metaErr } = await admin.from("content_media").upsert(
+      {
+        content_id: item.id,
+        storage_path: storagePath,
+        filename: spec.filename,
+        kind: "pdf",
+        mime_type: "application/pdf",
+        size_bytes: pdfBuffer.byteLength,
+      },
+      { onConflict: "storage_path" }
+    );
+
+    if (metaErr) {
+      throw new Error(`Media metadata upsert failed: ${metaErr.message}`);
+    }
+
+    count += 1;
+  }
+
+  console.log(`Seeded ${count} private PDF attachments in content-media bucket.`);
+}
+
 async function main() {
   console.log("Seeding Fieldnotes demo users, subscriptions, and catalog...");
 
@@ -729,6 +846,7 @@ async function main() {
   }
 
   await seedContent(adminUserId);
+  await seedPrivateMedia();
   console.log("Seed completed successfully.");
 }
 

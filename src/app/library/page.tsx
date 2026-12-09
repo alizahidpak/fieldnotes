@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { Lock, Unlock } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  LibraryBrowser,
+  type LibraryCardItem,
+} from "@/components/library-browser";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/auth/session";
 import {
@@ -16,12 +18,6 @@ import {
 
 export const metadata: Metadata = {
   title: "Research Library",
-};
-
-const TYPE_LABELS: Record<ContentType, string> = {
-  report: "Report",
-  video: "Video",
-  brief: "Brief",
 };
 
 async function LibraryFeed({
@@ -43,13 +39,69 @@ async function LibraryFeed({
     .order("published_at", { ascending: false });
 
   const now = new Date();
-  const items = teasers ?? [];
+  const rawItems = teasers ?? [];
+
+  const cardItems: LibraryCardItem[] = rawItems.map((item) => {
+    const decision = evaluateAccessDecision(
+      {
+        status: (item.status ?? "published") as ContentStatus,
+        is_free: Boolean(item.is_free),
+        published_at: item.published_at,
+        offset_premium_days: item.offset_premium_days ?? 0,
+        offset_gold_days: item.offset_gold_days ?? 7,
+        offset_basic_days: item.offset_basic_days ?? 30,
+      },
+      viewer.effectiveTier,
+      now
+    );
+
+    let statusText = "Available now";
+    if (decision.allowed && decision.reason === "free") {
+      statusText = "Free access";
+    } else if (!decision.allowed) {
+      if (decision.reason === "scheduled_for_tier") {
+        const upgradeHint =
+          decision.fasterTier && decision.fasterTierAvailableNow
+            ? ` · Upgrade to ${TIER_LABELS[decision.fasterTier]}`
+            : "";
+        statusText = `Unlocks ${formatUtcDate(decision.availableAt)}${upgradeHint}`;
+      } else if (decision.reason === "subscription_required") {
+        statusText = decision.recommendedAvailableNow
+          ? `Upgrade to ${TIER_LABELS[decision.recommendedTier]}`
+          : `Unlocks ${formatUtcDate(decision.earliestAvailableAt)}`;
+      } else {
+        statusText = "Scheduled";
+      }
+    }
+
+    return {
+      id: item.id ?? "",
+      slug: item.slug ?? "",
+      title: item.title ?? "",
+      summary: item.summary ?? "",
+      type: (item.type ?? "report") as ContentType,
+      topic: item.topic ?? "Research",
+      coverPath: item.cover_path,
+      publishedLabel: item.published_at
+        ? formatUtcDate(new Date(item.published_at))
+        : "Draft",
+      allowed: decision.allowed,
+      isFree: Boolean(item.is_free),
+      statusText,
+      offsetsLabel: item.is_free
+        ? "Open"
+        : `+${item.offset_premium_days ?? 0}d / +${item.offset_gold_days ?? 7}d / +${item.offset_basic_days ?? 30}d`,
+    };
+  });
+
+  const unlockedCount = cardItems.filter((c) => c.allowed).length;
+  const topics = Array.from(new Set(cardItems.map((c) => c.topic))).sort();
 
   return (
     <>
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-8 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-6 border-b border-border pb-8 lg:flex-row lg:items-end">
         <div className="flex max-w-2xl flex-col gap-2">
-          <h1 className="text-4xl font-medium tracking-tight text-foreground">
+          <h1 className="text-4xl font-medium tracking-tight text-foreground sm:text-5xl">
             Research library
           </h1>
           <p className="text-base text-muted-foreground">
@@ -59,11 +111,29 @@ async function LibraryFeed({
                 ? `${viewer.profile.displayName} (${TIER_LABELS[viewer.effectiveTier]})`
                 : "Anonymous visitor"}
             </span>
-            . Access windows are evaluated in PostgreSQL for your active tier.
+            . Teasers load from the public view; full bodies and media require
+            PostgreSQL RLS authorization.
           </p>
         </div>
-        <div className="text-sm text-muted-foreground tabular-nums">
-          {items.length} published items
+
+        <div className="flex items-center gap-6 text-sm tabular-nums">
+          <div className="flex flex-col">
+            <span className="font-heading text-2xl font-medium text-primary">
+              {unlockedCount}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Unlocked for you
+            </span>
+          </div>
+          <div className="h-8 w-px bg-border" />
+          <div className="flex flex-col">
+            <span className="font-heading text-2xl font-medium text-foreground">
+              {cardItems.length - unlockedCount}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Upcoming / locked
+            </span>
+          </div>
         </div>
       </div>
 
@@ -77,91 +147,7 @@ async function LibraryFeed({
         </Alert>
       ) : null}
 
-      {items.length === 0 ? (
-        <div className="rounded-md border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-          No published research items yet. Run the database seed script to
-          populate the Fieldnotes catalog.
-        </div>
-      ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => {
-            const decision = evaluateAccessDecision(
-              {
-                status: (item.status ?? "published") as ContentStatus,
-                is_free: Boolean(item.is_free),
-                published_at: item.published_at,
-                offset_premium_days: item.offset_premium_days ?? 0,
-                offset_gold_days: item.offset_gold_days ?? 7,
-                offset_basic_days: item.offset_basic_days ?? 30,
-              },
-              viewer.effectiveTier,
-              now
-            );
-
-            let statusText = "Available now";
-            if (decision.allowed && decision.reason === "free") {
-              statusText = "Free access";
-            } else if (!decision.allowed) {
-              if (decision.reason === "scheduled_for_tier") {
-                const upgradeHint =
-                  decision.fasterTier && decision.fasterTierAvailableNow
-                    ? ` or upgrade to ${TIER_LABELS[decision.fasterTier]}`
-                    : "";
-                statusText = `Available ${formatUtcDate(decision.availableAt)}${upgradeHint}`;
-              } else if (decision.reason === "subscription_required") {
-                statusText = decision.recommendedAvailableNow
-                  ? `Requires ${TIER_LABELS[decision.recommendedTier]}`
-                  : `Unlocks ${formatUtcDate(decision.earliestAvailableAt)}`;
-              } else {
-                statusText = "Scheduled";
-              }
-            }
-
-            const itemType = (item.type ?? "report") as ContentType;
-
-            return (
-              <Link
-                key={item.id}
-                href={`/library/${item.slug}`}
-                className="group flex flex-col justify-between gap-6 rounded-md border border-border bg-card p-6 transition-colors hover:border-primary/60"
-              >
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-                    <span>
-                      {TYPE_LABELS[itemType]} · {item.topic}
-                    </span>
-                    <span>
-                      {item.published_at
-                        ? formatUtcDate(new Date(item.published_at))
-                        : "Draft"}
-                    </span>
-                  </div>
-                  <h2 className="text-xl font-medium leading-snug text-foreground transition-colors group-hover:text-primary">
-                    {item.title}
-                  </h2>
-                  <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-                    {item.summary}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 border-t border-border pt-4 text-xs font-medium tabular-nums">
-                  {decision.allowed ? (
-                    <>
-                      <Unlock className="size-3.5 shrink-0 text-primary" />
-                      <span className="text-primary">{statusText}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="text-muted-foreground">{statusText}</span>
-                    </>
-                  )}
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      )}
+      <LibraryBrowser items={cardItems} topics={topics} />
     </>
   );
 }
@@ -176,10 +162,11 @@ export default function LibraryPage({
       <Suspense
         fallback={
           <div className="flex flex-col gap-8">
-            <Skeleton className="h-20 w-full" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-16 w-full" />
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 6 }).map((_, idx) => (
-                <Skeleton key={idx} className="h-56 w-full" />
+                <Skeleton key={idx} className="h-80 w-full" />
               ))}
             </div>
           </div>
