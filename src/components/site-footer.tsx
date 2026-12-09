@@ -9,8 +9,8 @@ export function SiteFooter() {
             Fieldnotes
           </span>
           <span>
-            Fictional research desk demonstrating Tierline database-enforced
-            subscription access.
+            Fictional research desk demonstrating database-enforced subscription
+            access.
           </span>
         </div>
         <div className="flex items-center gap-6">
@@ -27,7 +27,7 @@ export function SiteFooter() {
             Pricing
           </Link>
           <a
-            href="https://github.com/alizahidpak/tierline"
+            href="https://github.com/alizahidpak/fieldnotes"
             target="_blank"
             rel="noreferrer"
             className="transition-colors hover:text-foreground"

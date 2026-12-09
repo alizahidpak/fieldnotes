@@ -658,7 +658,7 @@ export function HomeExperience() {
             </p>
           </div>
           <a
-            href="https://github.com/alizahidpak/tierline"
+            href="https://github.com/alizahidpak/fieldnotes"
             target="_blank"
             rel="noreferrer"
             className="text-sm font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
