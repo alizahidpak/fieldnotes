@@ -29,7 +29,7 @@ jobs:
     name: Live Supabase RLS, Media & Webhook Security Tests
     runs-on: ubuntu-latest
     needs: verify
-    if: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY != '' }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -45,4 +45,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:security
+      - name: Run live Supabase RLS, media & webhook security suite
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Skipping live security suite (secrets not configured in fork)."
+            exit 0
+          fi
+          pnpm test:security
