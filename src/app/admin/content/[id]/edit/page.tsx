@@ -20,7 +20,7 @@ export default async function AdminEditContentPage({
     supabase
       .from("content_items")
       .select(
-        "id, slug, title, summary, type, topic, cover_path, is_free, status, published_at, offset_premium_days, offset_gold_days, offset_basic_days"
+        "id, slug, title, summary, type, topic, cover_path, is_free, is_seeded, status, published_at, offset_premium_days, offset_gold_days, offset_basic_days"
       )
       .eq("id", id)
       .maybeSingle(),
@@ -54,6 +54,7 @@ export default async function AdminEditContentPage({
           topic: item.topic,
           cover_path: item.cover_path,
           is_free: item.is_free,
+          is_seeded: item.is_seeded,
           status: item.status as ContentStatus,
           published_at: item.published_at,
           offset_premium_days: item.offset_premium_days,

@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Eye, Lock, Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -35,6 +36,7 @@ export interface AdminContentRow {
   type: ContentType;
   topic: string;
   is_free: boolean;
+  is_seeded: boolean;
   status: ContentStatus;
   published_at: string | null;
   offset_premium_days: number;
@@ -169,6 +171,17 @@ export function AdminContentManager({
         </Button>
       </div>
 
+      <Alert>
+        <ShieldCheck className="size-4" />
+        <AlertTitle>Protected demo catalog (auto-resets daily at 04:00 UTC)</AlertTitle>
+        <AlertDescription>
+          The 24 seeded Fieldnotes dossiers are locked at the database trigger
+          level so visitors cannot break the live demo. Click{" "}
+          <strong>New item</strong> anytime to test full CRUD, tier offsets, and
+          private storage uploads (up to 2 MB).
+        </AlertDescription>
+      </Alert>
+
       {/* Controls */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 lg:flex-row lg:items-center">
         <div className="relative flex-1">
@@ -286,7 +299,7 @@ export function AdminContentManager({
                     <Select
                       items={INLINE_STATUS_OPTIONS}
                       value={row.status}
-                      disabled={isPending}
+                      disabled={isPending || row.is_seeded}
                       onValueChange={(value) => {
                         if (value) {
                           handleInlineStatusChange(
@@ -347,12 +360,25 @@ export function AdminContentManager({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        disabled={isPending}
+                        disabled={isPending || row.is_seeded}
                         onClick={() => handleDelete(row)}
-                        aria-label={`Delete ${row.title}`}
-                        className="text-destructive hover:text-destructive"
+                        aria-label={
+                          row.is_seeded
+                            ? `Protected demo item: ${row.title}`
+                            : `Delete ${row.title}`
+                        }
+                        title={
+                          row.is_seeded
+                            ? "Seeded demo item (protected)"
+                            : "Delete item"
+                        }
+                        className={
+                          row.is_seeded
+                            ? "text-muted-foreground"
+                            : "text-destructive hover:text-destructive"
+                        }
                       >
-                        <Trash2 />
+                        {row.is_seeded ? <Lock /> : <Trash2 />}
                       </Button>
                     </div>
                   </TableCell>

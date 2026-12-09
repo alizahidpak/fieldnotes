@@ -3,8 +3,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, FileText, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, FileText, Lock, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -42,6 +43,7 @@ export interface ContentEditorInitial {
   topic: string;
   cover_path: string | null;
   is_free: boolean;
+  is_seeded?: boolean;
   status: ContentStatus;
   published_at: string | null;
   offset_premium_days: number;
@@ -223,11 +225,33 @@ export function AdminContentEditor({
               View as tier
             </Button>
           ) : null}
-          <Button type="submit" disabled={isPending}>
-            {isPending ? "Saving..." : "Save item"}
+          <Button
+            type="submit"
+            disabled={isPending || Boolean(initial.is_seeded)}
+          >
+            {initial.is_seeded
+              ? "Protected demo item"
+              : isPending
+                ? "Saving..."
+                : "Save item"}
           </Button>
         </div>
       </div>
+
+      {initial.is_seeded ? (
+        <Alert>
+          <Lock className="size-4" />
+          <AlertTitle>Read-only seeded demo item</AlertTitle>
+          <AlertDescription>
+            Core Fieldnotes dossiers are locked in Postgres to keep the public
+            portfolio catalog intact. Create a{" "}
+            <Link href="/admin/content/new" className="font-medium underline">
+              new item
+            </Link>{" "}
+            to test saving, publishing, media uploads, and deletion.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <div className="grid gap-8 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-8">
@@ -325,11 +349,11 @@ export function AdminContentEditor({
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   Uploaded to the private content-media bucket (PDF, MP4, WebM,
-                  PNG/JPG/WebP up to 50 MB).
+                  PNG/JPG/WebP up to 2 MB in demo mode).
                 </p>
               </div>
 
-              {initial.id ? (
+              {initial.id && !initial.is_seeded ? (
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-secondary px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent">
                   <Upload className="size-3.5" />
                   <span>{uploading ? "Uploading..." : "Upload file"}</span>

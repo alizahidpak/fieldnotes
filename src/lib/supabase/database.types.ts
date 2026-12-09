@@ -118,6 +118,7 @@ export type Database = {
           created_by: string | null
           id: string
           is_free: boolean
+          is_seeded: boolean
           offset_basic_days: number
           offset_gold_days: number
           offset_premium_days: number
@@ -137,6 +138,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           is_free?: boolean
+          is_seeded?: boolean
           offset_basic_days?: number
           offset_gold_days?: number
           offset_premium_days?: number
@@ -155,6 +157,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           is_free?: boolean
+          is_seeded?: boolean
           offset_basic_days?: number
           offset_gold_days?: number
           offset_premium_days?: number
@@ -183,6 +186,7 @@ export type Database = {
           created_at: string
           filename: string
           id: string
+          is_seeded: boolean
           kind: string
           mime_type: string
           size_bytes: number
@@ -194,6 +198,7 @@ export type Database = {
           created_at?: string
           filename: string
           id?: string
+          is_seeded?: boolean
           kind: string
           mime_type: string
           size_bytes: number
@@ -204,6 +209,7 @@ export type Database = {
           created_at?: string
           filename?: string
           id?: string
+          is_seeded?: boolean
           kind?: string
           mime_type?: string
           size_bytes?: number

@@ -255,4 +255,44 @@ describe("Supabase RLS & SQL security enforcement", () => {
       expect(data).toEqual([]);
     }
   });
+
+  it("protects seeded demo items from edits/deletions while allowing admin to create and delete new drafts", async () => {
+    const { error: updateSeededErr } = await admin.client
+      .from("content_items")
+      .update({ title: "Attempted vandalism" })
+      .eq("id", itemIds[PREMIUM_ONLY_SLUG]);
+    expect(updateSeededErr).not.toBeNull();
+
+    const { error: deleteSeededErr } = await admin.client
+      .from("content_items")
+      .delete()
+      .eq("id", itemIds[PREMIUM_ONLY_SLUG]);
+    expect(deleteSeededErr).not.toBeNull();
+
+    // Creating and deleting a non-seeded visitor item still works seamlessly
+    const slug = `visitor-smoke-${Date.now()}`;
+    const { data: created, error: createErr } = await admin.client
+      .from("content_items")
+      .insert({
+        slug,
+        title: "Visitor test draft",
+        summary: "Temporary item verifying protected demo mode allows new drafts.",
+        type: "brief",
+        topic: "Energy Grids",
+        status: "draft",
+        is_free: false,
+        is_seeded: true, // trigger must force this to false
+      })
+      .select("id, is_seeded")
+      .single();
+
+    expect(createErr).toBeNull();
+    expect(created?.is_seeded).toBe(false);
+
+    const { error: cleanupErr } = await admin.client
+      .from("content_items")
+      .delete()
+      .eq("id", created!.id);
+    expect(cleanupErr).toBeNull();
+  });
 });

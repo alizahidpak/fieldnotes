@@ -686,6 +686,7 @@ async function seedContent(adminUserId: string) {
           offset_premium_days: item.offsetPremiumDays ?? 0,
           offset_gold_days: item.offsetGoldDays ?? 7,
           offset_basic_days: item.offsetBasicDays ?? 30,
+          is_seeded: true,
           created_by: adminUserId,
           updated_at: new Date(nowMs).toISOString(),
         },
@@ -820,6 +821,7 @@ async function seedPrivateMedia() {
         kind: "pdf",
         mime_type: "application/pdf",
         size_bytes: pdfBuffer.byteLength,
+        is_seeded: true,
       },
       { onConflict: "storage_path" }
     );

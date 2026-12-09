@@ -12,7 +12,7 @@ const ALLOWED_MIME_TYPES: Record<string, "pdf" | "video" | "image"> = {
   "image/webp": "image",
 };
 
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024; // 2 MB cap in protected demo mode
 
 const deleteSchema = z.object({
   mediaId: z.string().uuid(),
@@ -70,16 +70,36 @@ export async function POST(request: NextRequest) {
 
   if (file.size <= 0 || file.size > MAX_BYTES) {
     return NextResponse.json(
-      { error: "File size must be between 1 byte and 50 MB" },
+      { error: "File size must be between 1 byte and 2 MB in demo mode." },
       { status: 400 }
+    );
+  }
+
+  const serviceClient = createServiceRoleClient();
+
+  const { data: targetItem } = await serviceClient
+    .from("content_items")
+    .select("id, is_seeded")
+    .eq("id", contentIdParsed.data)
+    .maybeSingle();
+
+  if (!targetItem) {
+    return NextResponse.json({ error: "Content item not found" }, { status: 404 });
+  }
+
+  if (targetItem.is_seeded) {
+    return NextResponse.json(
+      {
+        error:
+          "Seeded demo items are protected. Create a new item to test private media uploads.",
+      },
+      { status: 403 }
     );
   }
 
   const safeFilename = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
   const storagePath = `items/${contentIdParsed.data}/${Date.now()}-${safeFilename}`;
   const buffer = Buffer.from(await file.arrayBuffer());
-
-  const serviceClient = createServiceRoleClient();
 
   const { error: uploadErr } = await serviceClient.storage
     .from("content-media")
@@ -134,12 +154,19 @@ export async function DELETE(request: NextRequest) {
   const serviceClient = createServiceRoleClient();
   const { data: existing } = await serviceClient
     .from("content_media")
-    .select("id, storage_path")
+    .select("id, storage_path, is_seeded")
     .eq("id", parsed.data.mediaId)
     .maybeSingle();
 
   if (!existing) {
     return NextResponse.json({ error: "Media not found" }, { status: 404 });
+  }
+
+  if (existing.is_seeded) {
+    return NextResponse.json(
+      { error: "Seeded demo media attachments are protected." },
+      { status: 403 }
+    );
   }
 
   await serviceClient.storage.from("content-media").remove([existing.storage_path]);

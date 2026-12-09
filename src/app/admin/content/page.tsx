@@ -17,7 +17,7 @@ export default async function AdminContentPage() {
     supabase
       .from("content_items")
       .select(
-        "id, slug, title, type, topic, is_free, status, published_at, offset_premium_days, offset_gold_days, offset_basic_days, updated_at"
+        "id, slug, title, type, topic, is_free, is_seeded, status, published_at, offset_premium_days, offset_gold_days, offset_basic_days, updated_at"
       )
       .order("updated_at", { ascending: false }),
     supabase.from("content_media").select("content_id"),
@@ -38,6 +38,7 @@ export default async function AdminContentPage() {
     type: item.type as ContentType,
     topic: item.topic,
     is_free: item.is_free,
+    is_seeded: item.is_seeded,
     status: item.status as ContentStatus,
     published_at: item.published_at,
     offset_premium_days: item.offset_premium_days,
