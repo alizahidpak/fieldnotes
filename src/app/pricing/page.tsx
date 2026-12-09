@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getViewerContext } from "@/lib/auth/session";
 import { TIER_LABELS } from "@/lib/domain/access";
 
@@ -46,11 +48,11 @@ const TIERS = [
   },
 ];
 
-export default async function PricingPage() {
+async function PricingContent() {
   const viewer = await getViewerContext();
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-12 px-6 py-12">
+    <>
       <div className="flex max-w-2xl flex-col gap-3">
         <h1 className="text-4xl font-medium tracking-tight text-foreground sm:text-5xl">
           Simple membership pricing
@@ -119,13 +121,33 @@ export default async function PricingPage() {
                   nativeButton={false}
                   className="w-full"
                 >
-                  {viewer.userId ? `Switch to ${tier.name}` : "Sign in to subscribe"}
+                  {viewer.userId
+                    ? `Switch to ${tier.name}`
+                    : "Sign in to subscribe"}
                 </Button>
               )}
             </div>
           );
         })}
       </div>
+    </>
+  );
+}
+
+export default function PricingPage() {
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-12 px-6 py-12">
+      <Suspense
+        fallback={
+          <div className="grid gap-8 md:grid-cols-3">
+            <Skeleton className="h-96 w-full" />
+            <Skeleton className="h-96 w-full" />
+            <Skeleton className="h-96 w-full" />
+          </div>
+        }
+      >
+        <PricingContent />
+      </Suspense>
     </div>
   );
 }

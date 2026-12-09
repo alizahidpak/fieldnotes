@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Lock, Unlock } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { createClient } from "@/lib/supabase/server";
 import { getViewerContext } from "@/lib/auth/session";
 import {
@@ -22,7 +24,7 @@ const TYPE_LABELS: Record<ContentType, string> = {
   brief: "Brief",
 };
 
-export default async function LibraryPage({
+async function LibraryFeed({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
@@ -44,7 +46,7 @@ export default async function LibraryPage({
   const items = teasers ?? [];
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-12">
+    <>
       <div className="flex flex-col justify-between gap-4 border-b border-border pb-8 sm:flex-row sm:items-end">
         <div className="flex max-w-2xl flex-col gap-2">
           <h1 className="text-4xl font-medium tracking-tight text-foreground">
@@ -160,6 +162,31 @@ export default async function LibraryPage({
           })}
         </div>
       )}
+    </>
+  );
+}
+
+export default function LibraryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-12">
+      <Suspense
+        fallback={
+          <div className="flex flex-col gap-8">
+            <Skeleton className="h-20 w-full" />
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <Skeleton key={idx} className="h-56 w-full" />
+              ))}
+            </div>
+          </div>
+        }
+      >
+        <LibraryFeed searchParams={searchParams} />
+      </Suspense>
     </div>
   );
 }

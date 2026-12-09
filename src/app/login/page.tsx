@@ -1,17 +1,26 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { LoginForms } from "@/components/login-forms";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const metadata: Metadata = {
   title: "Sign in",
 };
 
-export default async function LoginPage({
+async function LoginFormsWithParams({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next } = await searchParams;
+  return <LoginForms nextPath={next} />;
+}
 
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-12">
       <div className="flex max-w-2xl flex-col gap-3">
@@ -24,7 +33,16 @@ export default async function LoginPage({
         </p>
       </div>
 
-      <LoginForms nextPath={next} />
+      <Suspense
+        fallback={
+          <div className="grid gap-6 lg:grid-cols-12">
+            <Skeleton className="h-80 lg:col-span-7" />
+            <Skeleton className="h-80 lg:col-span-5" />
+          </div>
+        }
+      >
+        <LoginFormsWithParams searchParams={searchParams} />
+      </Suspense>
     </div>
   );
 }
