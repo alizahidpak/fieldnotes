@@ -1,10 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   agentRules: false,
-  cacheComponents: true,
-  partialPrefetching: true,
+  async redirects() {
+    return [
+      {
+        source: "/admin",
+        destination: "/admin/content",
+        permanent: false,
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

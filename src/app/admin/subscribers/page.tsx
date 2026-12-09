@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { maskEmailForPublicAdmin } from "@/lib/auth/demo";
 import {
   computeEffectiveTier,
   formatUtcDate,
@@ -90,7 +91,7 @@ export default async function AdminSubscribersPage() {
                         {profile.display_name || "Reader"}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {profile.email}
+                        {maskEmailForPublicAdmin(profile.email)}
                       </span>
                     </div>
                   </TableCell>

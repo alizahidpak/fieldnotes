@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { ArrowLeft, CalendarClock, Lock, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ReadingProgress } from "@/components/reading-progress";
 import {
   MediaAttachmentCard,
@@ -24,17 +22,51 @@ import {
   type PaidTier,
 } from "@/lib/domain/access";
 
-export const metadata: Metadata = {
-  title: "Research Item",
-};
-
 const TYPE_LABELS: Record<ContentType, string> = {
   report: "Research report",
   video: "Analyst video",
   brief: "Desk brief",
 };
 
-async function LibraryItemContent({
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const supabase = await createClient();
+  const { data: teaser } = await supabase
+    .from("content_teasers")
+    .select("title, summary, topic, cover_path")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (!teaser || !teaser.title) {
+    return {
+      title: "Not Found",
+    };
+  }
+
+  const cover = resolveCoverForItem(teaser.cover_path, teaser.topic);
+  return {
+    title: teaser.title,
+    description: teaser.summary ?? undefined,
+    openGraph: {
+      title: `${teaser.title} | Fieldnotes`,
+      description: teaser.summary ?? undefined,
+      type: "article",
+      images: [{ url: cover.src, alt: cover.alt }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${teaser.title} | Fieldnotes`,
+      description: teaser.summary ?? undefined,
+      images: [cover.src],
+    },
+  };
+}
+
+export default async function LibraryItemPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
@@ -59,7 +91,7 @@ async function LibraryItemContent({
   }
 
   // 2. Attempt to read protected body & media through the user's RLS-enforced session.
-  // Postgres returns null/[] automatically if can_access(auth.uid(), id) is false.
+  // PostgreSQL returns null/[] automatically if can_access(auth.uid(), id) is false.
   const [fullResult, mediaResult] = await Promise.all([
     supabase
       .from("content_items_full")
@@ -82,6 +114,12 @@ async function LibraryItemContent({
     offset_basic_days: teaser.offset_basic_days ?? 30,
   };
 
+  const isCustomSchedule =
+    !scheduleInput.is_free &&
+    (scheduleInput.offset_premium_days !== 0 ||
+      scheduleInput.offset_gold_days !== 7 ||
+      scheduleInput.offset_basic_days !== 30);
+
   const now = new Date();
   const decision = evaluateAccessDecision(
     scheduleInput,
@@ -89,7 +127,7 @@ async function LibraryItemContent({
     now
   );
 
-  // Body is rendered ONLY when Postgres RLS actually returned it.
+  // Body is rendered ONLY when PostgreSQL RLS actually returned it.
   const body = fullResult.data?.body ?? null;
   const mediaList: MediaAttachmentMeta[] = (mediaResult.data ?? []).map(
     (m) => ({
@@ -107,17 +145,17 @@ async function LibraryItemContent({
   const scheduleRows: { tier: PaidTier; label: string; date: Date | null }[] = [
     {
       tier: "premium",
-      label: `Premium (+${scheduleInput.offset_premium_days}d)`,
+      label: `Premium (+${scheduleInput.offset_premium_days} days)`,
       date: getReleaseDateForTier(scheduleInput, "premium"),
     },
     {
       tier: "gold",
-      label: `Gold (+${scheduleInput.offset_gold_days}d)`,
+      label: `Gold (+${scheduleInput.offset_gold_days} days)`,
       date: getReleaseDateForTier(scheduleInput, "gold"),
     },
     {
       tier: "basic",
-      label: `Basic (+${scheduleInput.offset_basic_days}d)`,
+      label: `Basic (+${scheduleInput.offset_basic_days} days)`,
       date: getReleaseDateForTier(scheduleInput, "basic"),
     },
   ];
@@ -169,6 +207,13 @@ async function LibraryItemContent({
                   Open access briefing
                 </span>
               </>
+            ) : isCustomSchedule ? (
+              <>
+                <span>·</span>
+                <span className="font-medium text-primary">
+                  Custom per-item release schedule
+                </span>
+              </>
             ) : null}
           </div>
         </header>
@@ -186,7 +231,9 @@ async function LibraryItemContent({
         {!teaser.is_free ? (
           <div className="grid gap-3 rounded-xl border border-border bg-secondary/45 p-5 sm:grid-cols-3">
             {scheduleRows.map((row) => {
-              const released = row.date ? now.getTime() >= row.date.getTime() : false;
+              const released = row.date
+                ? now.getTime() >= row.date.getTime()
+                : false;
               const isViewerTier = viewer.effectiveTier === row.tier;
               return (
                 <div
@@ -203,7 +250,9 @@ async function LibraryItemContent({
                   </span>
                   <span
                     className={`text-xs tabular-nums ${
-                      released ? "text-primary font-medium" : "text-muted-foreground"
+                      released
+                        ? "font-medium text-primary"
+                        : "text-muted-foreground"
                     }`}
                   >
                     {row.date
@@ -229,7 +278,8 @@ async function LibraryItemContent({
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     Stored in a private bucket and served on demand via
-                    60-second signed URLs after server-side RLS verification.
+                    60-second signed URLs after server-side PostgreSQL RLS
+                    verification.
                   </p>
                 </div>
 
@@ -289,7 +339,7 @@ async function LibraryItemContent({
                     ? decision.fasterTier && decision.fasterTierAvailableNow
                       ? `Your current plan unlocks this dossier in ${decision.daysRemaining} days. Upgrade to ${TIER_LABELS[decision.fasterTier]} to read the full report and access private attachments immediately.`
                       : `This item enters your tier window in ${decision.daysRemaining} days. Zero bytes of the full report body were queried or returned to your browser.`
-                    : "Sign in with a demo account or subscribe to read the full report body and unlock 60-second signed PDF and video streams."}
+                    : "Sign in with a demo account or subscribe to read the full report body and unlock private PDF dossiers and analyst video streams."}
                 </p>
               </div>
 
@@ -327,26 +377,5 @@ async function LibraryItemContent({
         )}
       </article>
     </>
-  );
-}
-
-export default function LibraryItemPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  return (
-    <Suspense
-      fallback={
-        <div className="mx-auto flex max-w-4xl flex-col gap-8 px-6 py-12">
-          <Skeleton className="h-6 w-32" />
-          <Skeleton className="h-14 w-3/4" />
-          <Skeleton className="aspect-[16/9] w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
-      }
-    >
-      <LibraryItemContent params={params} />
-    </Suspense>
   );
 }

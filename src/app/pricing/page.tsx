@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PricingGrid } from "@/components/pricing-grid";
 import { getViewerContext } from "@/lib/auth/session";
+import { isSeededDemoEmail } from "@/lib/auth/demo";
 import { TIER_LABELS } from "@/lib/domain/access";
 
 export const metadata: Metadata = {
@@ -27,6 +28,7 @@ async function PricingContent() {
 
       <PricingGrid
         isAuthenticated={Boolean(viewer.userId)}
+        isSeededDemo={isSeededDemoEmail(viewer.profile?.email)}
         effectiveTier={viewer.effectiveTier}
         isLiveProviderSub={viewer.subscription?.provider === "polar"}
       />

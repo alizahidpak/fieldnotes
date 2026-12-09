@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createServiceRoleClient } from "@/lib/supabase/admin";
+import { isSeededDemoEmail } from "@/lib/auth/demo";
 import type { NormalizedBillingEvent } from "@/lib/billing/provider";
 import type { PaidTier, SubscriptionStatus } from "@/lib/domain/access";
 
@@ -101,6 +102,21 @@ export async function processNormalizedBillingEvent(
       const msg = "Could not map webhook customer to any Fieldnotes user.";
       await recordAudit("failed", msg);
       return { status: "failed", eventId: event.eventId, error: msg };
+    }
+
+    // Protect the 4 fixed seeded demo accounts from being overwritten by external webhooks
+    const { data: targetProfile } = await admin
+      .from("profiles")
+      .select("email")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (isSeededDemoEmail(targetProfile?.email)) {
+      const recorded = await recordAudit(
+        "ignored_stale",
+        "Seeded demo account tiers are locked to preserve consistent demo lock states."
+      );
+      return { status: recorded, eventId: event.eventId };
     }
 
     // 3. Load current subscription row for out-of-order & state continuity checks

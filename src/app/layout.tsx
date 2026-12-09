@@ -18,12 +18,15 @@ const bodySans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ?? "https://fieldnotes-desk.vercel.app"
+  ),
   title: {
     default: "Fieldnotes | Independent Research Library",
     template: "%s | Fieldnotes",
   },
   description:
-    "Subscriber-funded institutional research reports, market briefs, and analyst videos with tier-based release windows enforced at the database and storage layer.",
+    "Subscriber-funded institutional research reports, market briefs, and analyst videos with tier-based release windows enforced at the PostgreSQL and private storage layers.",
 };
 
 export default function RootLayout({

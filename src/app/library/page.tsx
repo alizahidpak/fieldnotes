@@ -74,6 +74,12 @@ async function LibraryFeed({
       }
     }
 
+    const pOff = item.offset_premium_days ?? 0;
+    const gOff = item.offset_gold_days ?? 7;
+    const bOff = item.offset_basic_days ?? 30;
+    const isCustomSchedule =
+      !item.is_free && (pOff !== 0 || gOff !== 7 || bOff !== 30);
+
     return {
       id: item.id ?? "",
       slug: item.slug ?? "",
@@ -87,10 +93,11 @@ async function LibraryFeed({
         : "Draft",
       allowed: decision.allowed,
       isFree: Boolean(item.is_free),
+      isCustomSchedule,
       statusText,
       offsetsLabel: item.is_free
         ? "Open"
-        : `+${item.offset_premium_days ?? 0}d / +${item.offset_gold_days ?? 7}d / +${item.offset_basic_days ?? 30}d`,
+        : `+${pOff}/+${gOff}/+${bOff} days`,
     };
   });
 

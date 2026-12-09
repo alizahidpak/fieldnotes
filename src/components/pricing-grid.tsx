@@ -4,13 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowRight, Check, CreditCard } from "lucide-react";
+import { ArrowRight, Check, CreditCard, Info } from "lucide-react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { PaidTier, Tier } from "@/lib/domain/access";
 
 interface PricingGridProps {
   isAuthenticated: boolean;
+  isSeededDemo: boolean;
   effectiveTier: Tier;
   isLiveProviderSub: boolean;
 }
@@ -28,12 +30,12 @@ const TIERS: {
     key: "basic",
     name: "Basic",
     price: "$19",
-    window: "+30 days after publish",
+    window: "Archive access (+30 days)",
     description:
-      "Full access to the permanent Fieldnotes research archive once the 30-day window opens.",
+      "Complete access to every published report, desk brief, downloadable PDF, and analyst video thirty days after release.",
     features: [
-      "Complete archive after 30 days",
-      "Full report bodies and private PDFs",
+      "Full research archive +30 days after publish",
+      "Downloadable multi-page PDF dossiers and analyst videos",
       "Cancel anytime with access through period end",
     ],
   },
@@ -41,14 +43,14 @@ const TIERS: {
     key: "gold",
     name: "Gold",
     price: "$49",
-    window: "+7 days after publish",
+    window: "Early access (+7 days)",
     featured: true,
     description:
-      "Early-window access for teams tracking infrastructure, silicon, and capital cycles each week.",
+      "Early-window intelligence for teams tracking energy, silicon, and capital cycles within the first week of release.",
     features: [
-      "Early access 7 days after publication",
-      "60-second signed private PDF & video streams",
-      "Immediate tier upgrade via Polar webhook",
+      "Early access +7 days after publication",
+      "All Basic archive reports, PDFs, and field videos",
+      "Upgrade to Premium anytime with immediate access",
     ],
   },
   {
@@ -57,17 +59,18 @@ const TIERS: {
     price: "$129",
     window: "Day-zero access (+0 days)",
     description:
-      "Immediate access on publish day for desks acting on primary supply-chain and grid intelligence.",
+      "Immediate access on publish day for desks acting on primary supply-chain, infrastructure, and market research.",
     features: [
-      "Day-zero release (+0 days) on every item",
-      "All reports, briefs, PDFs, and field videos",
-      "Customer portal for cards, invoices, and plan changes",
+      "Immediate day-zero access (+0 days) on every release",
+      "Full written reports, PDF dossiers, and analyst videos",
+      "Self-serve billing portal for cards, invoices, and plan changes",
     ],
   },
 ];
 
 export function PricingGrid({
   isAuthenticated,
+  isSeededDemo,
   effectiveTier,
   isLiveProviderSub,
 }: PricingGridProps) {
@@ -112,6 +115,24 @@ export function PricingGrid({
 
   return (
     <div className="flex flex-col gap-8">
+      {isSeededDemo ? (
+        <Alert>
+          <Info className="size-4" />
+          <AlertTitle>Viewing with a fixed demo account</AlertTitle>
+          <AlertDescription>
+            Seeded demo accounts keep fixed tiers so every visitor sees accurate
+            lock states. To test live Polar sandbox checkout end-to-end,{" "}
+            <Link
+              href="/login?tab=signup&next=/pricing"
+              className="font-medium underline"
+            >
+              create a free reader account
+            </Link>{" "}
+            with your own email (prefilled automatically at checkout).
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="grid gap-6 md:grid-cols-3">
         {TIERS.map((tier) => {
           const isCurrent = effectiveTier === tier.key;
@@ -149,7 +170,7 @@ export function PricingGrid({
                 <div className="flex items-baseline gap-1.5 tabular-nums">
                   <span className="font-heading text-5xl font-medium">
                     {tier.price}
-                  </span>
+                  </span>{" "}
                   <span
                     className={`text-sm ${
                       tier.featured ? "text-[#a3aca7]" : "text-muted-foreground"
@@ -184,7 +205,7 @@ export function PricingGrid({
               {!isAuthenticated ? (
                 <Button
                   variant={tier.featured ? "default" : "outline"}
-                  render={<Link href={`/login?next=/pricing`} />}
+                  render={<Link href="/login?tab=signup&next=/pricing" />}
                   nativeButton={false}
                   className={
                     tier.featured
@@ -192,10 +213,10 @@ export function PricingGrid({
                       : "w-full"
                   }
                 >
-                  Sign in to subscribe
+                  Create account to subscribe
                   <ArrowRight data-icon="inline-end" />
                 </Button>
-              ) : isCurrent && isLiveProviderSub ? (
+              ) : isCurrent ? (
                 <Button
                   variant="outline"
                   render={<Link href="/account" />}
@@ -206,7 +227,21 @@ export function PricingGrid({
                       : "w-full"
                   }
                 >
-                  Current Polar plan
+                  Current plan
+                </Button>
+              ) : isSeededDemo ? (
+                <Button
+                  variant={tier.featured ? "default" : "outline"}
+                  render={<Link href="/login?tab=signup&next=/pricing" />}
+                  nativeButton={false}
+                  className={
+                    tier.featured
+                      ? "w-full bg-[#1b7a59] text-white hover:bg-[#166549]"
+                      : "w-full"
+                  }
+                >
+                  Sign up to try {tier.name} checkout
+                  <ArrowRight data-icon="inline-end" />
                 </Button>
               ) : (
                 <Button
@@ -243,8 +278,8 @@ export function PricingGrid({
             <strong className="font-medium text-foreground tabular-nums">
               4242 4242 4242 4242
             </strong>{" "}
-            (any future expiry & CVC). Access updates automatically via signed
-            webhook.
+            (any future expiry & CVC). Subscriptions sync automatically after
+            checkout.
           </span>
         </span>
         <span className="tabular-nums">Merchant of Record: Polar (Sandbox)</span>

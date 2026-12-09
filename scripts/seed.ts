@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { config as loadEnv } from "dotenv";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../src/lib/supabase/database.types";
@@ -718,35 +719,166 @@ async function seedContent(adminUserId: string) {
   console.log(`Seeded ${seededCount} content items and bodies.`);
 }
 
-function createSamplePdfBuffer(title: string, subtitle: string): Buffer {
-  const escapePdf = (text: string) =>
-    text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+function wrapPdfLines(text: string, maxChars = 78): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (!current) {
+      current = word;
+    } else if (current.length + 1 + word.length <= maxChars) {
+      current += ` ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
 
-  const stream = [
-    "BT",
-    "/F1 18 Tf",
-    "56 730 Td",
-    `(${escapePdf("FIELDNOTES RESEARCH DOSSIER")}) Tj`,
-    "/F1 14 Tf",
-    "0 -34 Td",
-    `(${escapePdf(title.slice(0, 74))}) Tj`,
-    "/F1 11 Tf",
-    "0 -28 Td",
-    `(${escapePdf(subtitle.slice(0, 92))}) Tj`,
-    "0 -26 Td",
-    `(${escapePdf("Served from private Supabase Storage via 60-second signed URL.")}) Tj`,
-    "0 -20 Td",
-    `(${escapePdf("Direct unauthenticated or under-tiered bucket access is denied by RLS.")}) Tj`,
-    "ET",
-  ].join("\n");
+function escapePdfText(text: string): string {
+  return text
+    .replace(/[^\x20-\x7E]/g, "-")
+    .replace(/\\/g, "\\\\")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)");
+}
 
-  const objects = [
-    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
-    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
-    `4 0 obj\n<< /Length ${Buffer.byteLength(stream, "utf8")} >>\nstream\n${stream}\nendstream\nendobj\n`,
-    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+function buildPageStream(
+  lines: { text: string; size?: number; bold?: boolean; gap?: number }[]
+): string {
+  const cmds: string[] = ["BT", "54 744 Td"];
+  let currentFont = "";
+  let currentSize = 0;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const entry = lines[i];
+    const font = entry.bold ? "/F2" : "/F1";
+    const size = entry.size ?? 11;
+    if (font !== currentFont || size !== currentSize) {
+      cmds.push(`${font} ${size} Tf`);
+      currentFont = font;
+      currentSize = size;
+    }
+    if (i > 0) {
+      cmds.push(`0 -${entry.gap ?? 17} Td`);
+    }
+    cmds.push(`(${escapePdfText(entry.text)}) Tj`);
+  }
+
+  cmds.push("ET");
+  return cmds.join("\n");
+}
+
+function createSamplePdfBuffer(
+  title: string,
+  subtitle: string,
+  topic: string,
+  summary: string,
+  body: string
+): Buffer {
+  const paragraphs = body
+    .split("\n")
+    .map((line) => line.replace(/^#{1,3}\s+/, "").replace(/^-\s+/, "* ").trim())
+    .filter(Boolean);
+
+  const page1Lines: { text: string; size?: number; bold?: boolean; gap?: number }[] = [
+    { text: "FIELDNOTES RESEARCH DESK  |  PRIVATE SUBSCRIBER DOSSIER", size: 9, bold: true },
+    { text: `SECTOR: ${topic.toUpperCase()}`, size: 9, gap: 20 },
+    ...wrapPdfLines(title, 44).map((line, idx) => ({
+      text: line,
+      size: 20,
+      bold: true,
+      gap: idx === 0 ? 34 : 25,
+    })),
+    { text: subtitle, size: 11, bold: true, gap: 26 },
+    { text: "EXECUTIVE SUMMARY", size: 11, bold: true, gap: 28 },
+    ...wrapPdfLines(summary, 76).map((line) => ({ text: line, size: 11, gap: 16 })),
+    { text: "ACCESS GOVERNANCE & DISTRIBUTION", size: 11, bold: true, gap: 28 },
+    {
+      text: "This dossier is stored in a private Supabase Storage bucket (public = false).",
+      size: 10,
+      gap: 16,
+    },
+    {
+      text: "Downloads require server-side PostgreSQL RLS verification and a 60-second signed URL.",
+      size: 10,
+      gap: 15,
+    },
+    { text: "Page 1 of 3  |  Fieldnotes Independent Research Library", size: 9, gap: 48 },
   ];
+
+  const page2Lines: { text: string; size?: number; bold?: boolean; gap?: number }[] = [
+    { text: "FIELDNOTES  |  EMPIRICAL FINDINGS & ANALYSIS", size: 9, bold: true },
+    ...paragraphs.slice(0, 8).flatMap((paragraph, idx) =>
+      wrapPdfLines(paragraph, 78).map((line, lineIdx) => ({
+        text: line,
+        size: lineIdx === 0 && paragraph.length < 48 && !paragraph.startsWith("*") ? 13 : 10,
+        bold: lineIdx === 0 && paragraph.length < 48 && !paragraph.startsWith("*"),
+        gap: lineIdx === 0 ? (idx === 0 ? 28 : 22) : 15,
+      }))
+    ),
+    { text: "Page 2 of 3  |  Fieldnotes Independent Research Library", size: 9, gap: 36 },
+  ];
+
+  const page3Lines: { text: string; size?: number; bold?: boolean; gap?: number }[] = [
+    { text: "FIELDNOTES  |  SCENARIO MATRIX & METHODOLOGY", size: 9, bold: true },
+    { text: "Key Desk Risk Factors", size: 14, bold: true, gap: 28 },
+    {
+      text: "1. Supply-chain lead-time variance: Primary operator surveys updated quarterly.",
+      size: 10,
+      gap: 20,
+    },
+    {
+      text: "2. Capital cost sensitivity: Modeled across +100 bps and -100 bps financing bands.",
+      size: 10,
+      gap: 17,
+    },
+    {
+      text: "3. Policy & permitting cadence: Regional interconnect and regulatory milestones tracked in UTC.",
+      size: 10,
+      gap: 17,
+    },
+    { text: "Release Window Schedule", size: 14, bold: true, gap: 28 },
+    { text: "Premium membership: Day-zero access (+0 days after publication).", size: 10, gap: 18 },
+    { text: "Gold membership: Early-window access (+7 days default; custom per dossier).", size: 10, gap: 16 },
+    { text: "Basic membership: Full archive access (+30 days default).", size: 10, gap: 16 },
+    { text: "Disclosure", size: 12, bold: true, gap: 26 },
+    ...wrapPdfLines(
+      "Fieldnotes is a fictional institutional research desk created to demonstrate database-enforced subscription access, private object storage signing, and webhook-driven billing lifecycles.",
+      78
+    ).map((line) => ({ text: line, size: 10, gap: 15 })),
+    { text: "Page 3 of 3  |  Fieldnotes Independent Research Library", size: 9, gap: 40 },
+  ];
+
+  const streams = [
+    buildPageStream(page1Lines),
+    buildPageStream(page2Lines),
+    buildPageStream(page3Lines),
+  ];
+
+  // Object layout:
+  // 1: Catalog, 2: Pages, 3: Helvetica Regular, 4: Helvetica Bold,
+  // Page i: (5 + i*2) = Page dict, (6 + i*2) = Content stream
+  const pageRefs = streams.map((_, idx) => `${5 + idx * 2} 0 R`).join(" ");
+  const objects: string[] = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    `2 0 obj\n<< /Type /Pages /Kids [${pageRefs}] /Count ${streams.length} >>\nendobj\n`,
+    "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
+  ];
+
+  streams.forEach((stream, idx) => {
+    const pageObjId = 5 + idx * 2;
+    const contentObjId = 6 + idx * 2;
+    objects.push(
+      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentObjId} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>\nendobj\n`
+    );
+    objects.push(
+      `${contentObjId} 0 obj\n<< /Length ${Buffer.byteLength(stream, "utf8")} >>\nstream\n${stream}\nendstream\nendobj\n`
+    );
+  });
 
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];
@@ -764,11 +896,16 @@ function createSamplePdfBuffer(title: string, subtitle: string): Buffer {
   return Buffer.from(pdf, "utf8");
 }
 
-const SEED_MEDIA_SPECS = [
+const SEED_PDF_SPECS = [
   {
     slug: "substation-transformer-backlog-q4",
     filename: "fieldnotes-transformer-backlog-q4.pdf",
-    subtitle: "Premium day-zero release (+0d Premium / +7d Gold / +30d Basic)",
+    subtitle: "Premium day-zero release (+0 days Premium / +7 days Gold / +30 days Basic)",
+  },
+  {
+    slug: "hbm-packaging-yield-tracker",
+    filename: "fieldnotes-hbm4-yield-tracker.pdf",
+    subtitle: "Premium day-zero semiconductor dossier",
   },
   {
     slug: "custom-silicon-tco-benchmark",
@@ -787,20 +924,47 @@ const SEED_MEDIA_SPECS = [
   },
 ] as const;
 
-async function seedPrivateMedia() {
-  let count = 0;
+const SEED_VIDEO_SPECS = [
+  {
+    slug: "maritime-chokepoints-open-briefing",
+    filename: "fieldnotes-red-sea-routing-briefing.mp4",
+  },
+  {
+    slug: "inference-cluster-power-density-video",
+    filename: "fieldnotes-frankfurt-liquid-cooling-walkthrough.mp4",
+  },
+  {
+    slug: "wafer-fab-water-recycling-video",
+    filename: "fieldnotes-fab-water-reclamation-briefing.mp4",
+  },
+  {
+    slug: "lithography-pellicle-throughput-video",
+    filename: "fieldnotes-high-na-euv-pellicle-walkthrough.mp4",
+  },
+] as const;
 
-  for (const spec of SEED_MEDIA_SPECS) {
+async function seedPrivateMedia() {
+  let pdfCount = 0;
+  let videoCount = 0;
+
+  for (const spec of SEED_PDF_SPECS) {
+    const seedItem = SEED_ITEMS.find((entry) => entry.slug === spec.slug);
     const { data: item } = await admin
       .from("content_items")
-      .select("id, title")
+      .select("id, title, topic, summary")
       .eq("slug", spec.slug)
       .single();
 
-    if (!item) continue;
+    if (!item || !seedItem) continue;
 
     const storagePath = `seeded/${spec.slug}/${spec.filename}`;
-    const pdfBuffer = createSamplePdfBuffer(item.title, spec.subtitle);
+    const pdfBuffer = createSamplePdfBuffer(
+      item.title,
+      spec.subtitle,
+      item.topic,
+      item.summary,
+      seedItem.body
+    );
 
     const { error: uploadErr } = await admin.storage
       .from("content-media")
@@ -830,10 +994,60 @@ async function seedPrivateMedia() {
       throw new Error(`Media metadata upsert failed: ${metaErr.message}`);
     }
 
-    count += 1;
+    pdfCount += 1;
   }
 
-  console.log(`Seeded ${count} private PDF attachments in content-media bucket.`);
+  for (const spec of SEED_VIDEO_SPECS) {
+    const { data: item } = await admin
+      .from("content_items")
+      .select("id")
+      .eq("slug", spec.slug)
+      .single();
+
+    if (!item) continue;
+
+    const localVideoPath = path.resolve(
+      process.cwd(),
+      "scripts/seed-media",
+      spec.filename
+    );
+    const videoBuffer = await readFile(localVideoPath);
+    const storagePath = `seeded/${spec.slug}/${spec.filename}`;
+
+    const { error: uploadErr } = await admin.storage
+      .from("content-media")
+      .upload(storagePath, videoBuffer, {
+        contentType: "video/mp4",
+        upsert: true,
+      });
+
+    if (uploadErr) {
+      throw new Error(`Video upload failed for ${spec.filename}: ${uploadErr.message}`);
+    }
+
+    const { error: metaErr } = await admin.from("content_media").upsert(
+      {
+        content_id: item.id,
+        storage_path: storagePath,
+        filename: spec.filename,
+        kind: "video",
+        mime_type: "video/mp4",
+        size_bytes: videoBuffer.byteLength,
+        is_seeded: true,
+      },
+      { onConflict: "storage_path" }
+    );
+
+    if (metaErr) {
+      throw new Error(`Video metadata upsert failed: ${metaErr.message}`);
+    }
+
+    videoCount += 1;
+  }
+
+  console.log(
+    `Seeded ${pdfCount} multi-page PDFs and ${videoCount} playable MP4 videos in private content-media bucket.`
+  );
 }
 
 async function main() {

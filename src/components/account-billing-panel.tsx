@@ -21,6 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { isSeededDemoEmail } from "@/lib/auth/demo";
 import {
   formatUtcDate,
   MS_PER_DAY,
@@ -62,6 +63,7 @@ export function AccountBillingPanel({
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const isPolarSub = subscription?.provider === "polar";
+  const isSeededDemo = isSeededDemoEmail(profile.email);
 
   async function openCustomerPortal() {
     setBusyAction("portal");
@@ -327,6 +329,15 @@ export function AccountBillingPanel({
                     </Button>
                   ) : null}
                 </>
+              ) : isSeededDemo ? (
+                <Button
+                  size="sm"
+                  render={<Link href="/login?tab=signup&next=/pricing" />}
+                  nativeButton={false}
+                >
+                  <span>Sign up to test Polar checkout</span>
+                  <ArrowUpRight data-icon="inline-end" />
+                </Button>
               ) : (
                 <Button
                   type="button"
@@ -337,7 +348,7 @@ export function AccountBillingPanel({
                   <span>
                     {busyAction === "checkout-gold"
                       ? "Opening Polar..."
-                      : "Test real Polar sandbox checkout"}
+                      : "Subscribe via Polar sandbox"}
                   </span>
                   <ArrowUpRight data-icon="inline-end" />
                 </Button>

@@ -62,3 +62,23 @@ export function getDemoAccount(key: DemoRole): DemoAccount {
   }
   return account;
 }
+
+const SEEDED_DEMO_EMAILS = new Set(
+  DEMO_ACCOUNTS.map((account) => account.email.toLowerCase())
+);
+
+export function isSeededDemoEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return SEEDED_DEMO_EMAILS.has(email.toLowerCase());
+}
+
+export function maskEmailForPublicAdmin(email: string): string {
+  const lower = email.toLowerCase();
+  if (lower.endsWith("@fieldnotes.demo")) {
+    return email;
+  }
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return "masked@redacted";
+  const prefix = local.slice(0, Math.min(2, local.length));
+  return `${prefix}***@${domain}`;
+}

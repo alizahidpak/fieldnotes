@@ -27,6 +27,7 @@ export interface LibraryCardItem {
   publishedLabel: string;
   allowed: boolean;
   isFree: boolean;
+  isCustomSchedule: boolean;
   statusText: string;
   offsetsLabel: string;
 }
@@ -235,6 +236,11 @@ export function LibraryBrowser({ items, topics }: LibraryBrowserProps) {
 
                     <div className="flex flex-1 flex-col justify-between gap-5 p-6">
                       <div className="flex flex-col gap-2.5">
+                        {item.isCustomSchedule ? (
+                          <span className="w-fit rounded border border-primary/30 bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
+                            Custom schedule
+                          </span>
+                        ) : null}
                         <h2 className="font-heading text-xl font-medium leading-snug text-foreground transition-colors group-hover:text-primary">
                           {item.title}
                         </h2>
@@ -258,7 +264,8 @@ export function LibraryBrowser({ items, topics }: LibraryBrowserProps) {
                           )}
                           <span>{item.statusText}</span>
                         </span>
-                        <span className="text-muted-foreground">
+                        <span className="sr-only"> · </span>
+                        <span className="shrink-0 text-muted-foreground">
                           {item.offsetsLabel}
                         </span>
                       </div>

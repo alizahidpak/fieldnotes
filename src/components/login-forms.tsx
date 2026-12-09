@@ -27,9 +27,13 @@ const INITIAL_STATE: AuthActionState = { error: null, message: null };
 
 interface LoginFormsProps {
   nextPath?: string;
+  defaultTab?: "signin" | "signup";
 }
 
-export function LoginForms({ nextPath }: LoginFormsProps) {
+export function LoginForms({
+  nextPath,
+  defaultTab = "signin",
+}: LoginFormsProps) {
   const [signInState, signInFormAction, signInPending] = useActionState(
     signInAction,
     INITIAL_STATE
@@ -106,7 +110,7 @@ export function LoginForms({ nextPath }: LoginFormsProps) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs defaultValue="signin" className="flex flex-col gap-5">
+            <Tabs defaultValue={defaultTab} className="flex flex-col gap-5">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="signin">Sign in</TabsTrigger>
                 <TabsTrigger value="signup">Create account</TabsTrigger>

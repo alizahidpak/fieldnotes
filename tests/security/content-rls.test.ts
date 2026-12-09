@@ -177,34 +177,39 @@ describe("Supabase RLS & SQL security enforcement", () => {
   });
 
   it("prevents non-admins from reading other users' subscriptions or mutating their own subscription tier", async () => {
-    const { data: allSubs } = await basic.client
+    const { data: allSubs, error: subsErr } = await basic.client
       .from("subscriptions")
       .select("user_id, tier");
 
+    expect(subsErr).toBeNull();
     expect(allSubs).toHaveLength(1);
     expect(allSubs?.[0]?.user_id).toBe(basic.userId);
     expect(allSubs?.[0]?.tier).toBe("basic");
 
-    // Attempt self-upgrade directly via Supabase REST API
-    const { data: updatedRows } = await basic.client
+    // Attempt self-upgrade directly via Supabase REST API -> explicitly rejected by DB grants/RLS
+    const { data: updatedRows, error: updateErr } = await basic.client
       .from("subscriptions")
       .update({ tier: "premium" })
       .eq("user_id", basic.userId)
       .select("tier");
 
-    expect(updatedRows ?? []).toEqual([]);
+    expect(updateErr).not.toBeNull();
+    expect(updatedRows).toBeNull();
 
-    const { data: effectiveTier } = await basic.client.rpc("effective_tier", {
-      p_user_id: basic.userId,
-    });
+    const { data: effectiveTier, error: tierErr } = await basic.client.rpc(
+      "effective_tier",
+      { p_user_id: basic.userId }
+    );
+    expect(tierErr).toBeNull();
     expect(effectiveTier).toBe("basic");
   });
 
   it("prevents non-admins from reading billing_events or escalating profiles.role to admin", async () => {
-    const { data: events } = await basic.client
+    const { data: events, error: eventsErr } = await basic.client
       .from("billing_events")
       .select("id");
-    expect(events ?? []).toEqual([]);
+    expect(eventsErr).toBeNull();
+    expect(events).toEqual([]);
 
     const { error: escalateErr } = await basic.client
       .from("profiles")
@@ -248,15 +253,15 @@ describe("Supabase RLS & SQL security enforcement", () => {
   it("denies non-admin direct reads on private content-media storage bucket", async () => {
     const { data, error } = await basic.client.storage
       .from("content-media")
-      .list();
+      .download(
+        "seeded/substation-transformer-backlog-q4/fieldnotes-transformer-backlog-q4.pdf"
+      );
 
-    // Private bucket with admin-only SELECT policy returns empty list or error to non-admins
-    if (!error) {
-      expect(data).toEqual([]);
-    }
+    expect(data).toBeNull();
+    expect(error).not.toBeNull();
   });
 
-  it("protects seeded demo items from edits/deletions while allowing admin to create and delete new drafts", async () => {
+  it("protects seeded demo items from edits/deletions and restricts visitor-created items to draft status", async () => {
     const { error: updateSeededErr } = await admin.client
       .from("content_items")
       .update({ title: "Attempted vandalism" })
@@ -269,7 +274,22 @@ describe("Supabase RLS & SQL security enforcement", () => {
       .eq("id", itemIds[PREMIUM_ONLY_SLUG]);
     expect(deleteSeededErr).not.toBeNull();
 
-    // Creating and deleting a non-seeded visitor item still works seamlessly
+    // Visitor demo admin cannot publish arbitrary spam to the public /library
+    const spamSlug = `visitor-spam-${Date.now()}`;
+    const { error: publishErr } = await admin.client
+      .from("content_items")
+      .insert({
+        slug: spamSlug,
+        title: "Unauthorized public post",
+        summary: "Must be blocked from publishing in protected demo mode.",
+        type: "brief",
+        topic: "Energy Grids",
+        status: "published",
+        is_free: true,
+      });
+    expect(publishErr).not.toBeNull();
+
+    // Creating and deleting a draft visitor item still works seamlessly
     const slug = `visitor-smoke-${Date.now()}`;
     const { data: created, error: createErr } = await admin.client
       .from("content_items")

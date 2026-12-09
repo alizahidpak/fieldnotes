@@ -46,14 +46,15 @@ const SIMULATOR_DOSSIERS = [
     topic: "Biotech Capital",
     cover: "/covers/biotech-capital.jpg",
     offsets: { premium: 0, gold: 5, basic: 21 },
+    customSchedule: true,
     free: false,
   },
 ];
 
 const TIER_OPTIONS: { id: Tier; label: string; window: string }[] = [
-  { id: "premium", label: "Premium", window: "+0d" },
-  { id: "gold", label: "Gold", window: "+7d" },
-  { id: "basic", label: "Basic", window: "+30d" },
+  { id: "premium", label: "Premium", window: "+0 days" },
+  { id: "gold", label: "Gold", window: "+7 days" },
+  { id: "basic", label: "Basic", window: "+30 days" },
   { id: "none", label: "Anon", window: "Free" },
 ];
 
@@ -62,12 +63,12 @@ const PLANS = [
     name: "Basic",
     price: "$19",
     cadence: "per month",
-    delay: "Archive access at +30 days",
+    delay: "Full archive at +30 days",
     description:
-      "Complete archive access to published briefings, empirical reports, and videos once the 30-day subscriber window opens.",
+      "Complete access to every published report, desk brief, downloadable PDF, and analyst video thirty days after release.",
     highlights: [
-      "Full research archive 30 days after publish",
-      "Downloadable PDFs and analyst video streams",
+      "Full research archive +30 days after publish",
+      "Downloadable multi-page PDFs and analyst videos",
       "Cancel anytime with access through period end",
     ],
   },
@@ -75,27 +76,27 @@ const PLANS = [
     name: "Gold",
     price: "$49",
     cadence: "per month",
-    delay: "Early window at +7 days",
+    delay: "Early access at +7 days",
     featured: true,
     description:
       "Early-window intelligence for operators and portfolio analysts acting on infrastructure shifts inside the first week.",
     highlights: [
-      "Early release 7 days after publication",
-      "60-second signed private PDF & video streams",
-      "Instant tier upgrade on billing webhook",
+      "Early access +7 days after publication",
+      "All Basic archive reports, PDFs, and field videos",
+      "Instant upgrade if you move to Premium later",
     ],
   },
   {
     name: "Premium",
     price: "$129",
     cadence: "per month",
-    delay: "Day-zero release (+0 days)",
+    delay: "Day-zero access (+0 days)",
     description:
       "Immediate desk access the moment an analyst publishes a report, dataset brief, or on-site field film.",
     highlights: [
-      "Day-zero access (+0 days) to every release",
-      "Full markdown bodies and private attachments",
-      "Full billing lifecycle and grace-period support",
+      "Immediate day-zero access (+0 days) to every release",
+      "Full written dossiers, PDFs, and analyst videos on publish day",
+      "Direct billing portal for cards, invoices, and plan switches",
     ],
   },
 ];
@@ -141,11 +142,10 @@ export function HomeExperience() {
         <motion.div
           style={{ y: bgY, scale: bgScale }}
           className="pointer-events-none absolute inset-0"
-          aria-hidden="true"
         >
           <img
             src={HERO_COVER_PATH}
-            alt=""
+            alt="Dark slate institutional research archive atrium"
             className="h-full w-full object-cover opacity-35"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#0c1112]/70 via-[#0c1112]/65 to-[#0c1112]" />
@@ -189,7 +189,7 @@ export function HomeExperience() {
               className="max-w-xl text-base leading-relaxed text-[#c6ccc8] sm:text-lg"
             >
               Fieldnotes publishes empirical sector reports, market briefs, and
-              field films with access windows enforced inside Postgres and
+              field films with access windows enforced inside PostgreSQL and
               private object storage.
             </motion.p>
 
@@ -307,7 +307,7 @@ export function HomeExperience() {
                   onClick={() => setSimDay(21)}
                   className="transition-colors hover:text-white"
                 >
-                  Day 21 (Custom)
+                  Day 21 (Custom item)
                 </button>
                 <button
                   type="button"
@@ -352,10 +352,17 @@ export function HomeExperience() {
                     </div>
 
                     <div className="flex flex-col gap-3 p-4">
-                      <span className="text-xs text-[#9ea8a3]">
-                        {dossier.topic} · +{dossier.offsets.premium}d / +
-                        {dossier.offsets.gold}d / +{dossier.offsets.basic}d
-                      </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9ea8a3] tabular-nums">
+                        <span>
+                          {dossier.topic} · +{dossier.offsets.premium}/+
+                          {dossier.offsets.gold}/+{dossier.offsets.basic} days
+                        </span>
+                        {"customSchedule" in dossier && dossier.customSchedule ? (
+                          <span className="rounded border border-[#6ee7b7]/35 bg-[#1b7a59]/25 px-1.5 py-0.5 text-[11px] font-medium text-[#6ee7b7]">
+                            Custom schedule
+                          </span>
+                        ) : null}
+                      </div>
                       <p className="line-clamp-2 font-heading text-base font-medium leading-snug text-[#faf9f5]">
                         {dossier.title}
                       </p>
@@ -469,8 +476,8 @@ export function HomeExperience() {
               </h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 {traceMode === "basic"
-                  ? "Resolves subscriptions row in Postgres -> returns 'basic'. Item published 1 day ago requires +30d for basic."
-                  : "Resolves subscriptions row in Postgres -> returns 'premium'. Item offset for premium is +0d -> eligible immediately."}
+                  ? "Resolves subscriptions row in PostgreSQL -> returns 'basic'. Item published 1 day ago requires +30 days for basic."
+                  : "Resolves subscriptions row in PostgreSQL -> returns 'premium'. Item offset for premium is +0 days -> eligible immediately."}
               </p>
               <div className="mt-auto rounded bg-secondary px-3 py-2 text-xs font-medium text-foreground tabular-nums">
                 {traceMode === "basic"
@@ -490,8 +497,8 @@ export function HomeExperience() {
               </h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 {traceMode === "basic"
-                  ? "Direct Supabase REST query to content_bodies or content_items_full returns 0 rows. Teaser stays visible; body never leaves Postgres."
-                  : "Postgres RLS allows selecting the row from content_bodies and content_media using the user's own JWT session."}
+                  ? "Direct Supabase REST query to content_bodies or content_items_full returns 0 rows. Teaser stays visible; body never leaves PostgreSQL."
+                  : "PostgreSQL RLS allows selecting the row from content_bodies and content_media using the user's own JWT session."}
               </p>
               <div
                 className={`mt-auto rounded px-3 py-2 text-xs font-medium tabular-nums ${
@@ -591,7 +598,7 @@ export function HomeExperience() {
                   <div className="flex items-baseline gap-1.5 tabular-nums">
                     <span className="font-heading text-5xl font-medium">
                       {plan.price}
-                    </span>
+                    </span>{" "}
                     <span
                       className={`text-sm ${
                         plan.featured

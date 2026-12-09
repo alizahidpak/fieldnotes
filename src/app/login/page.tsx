@@ -10,16 +10,21 @@ export const metadata: Metadata = {
 async function LoginFormsWithParams({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; tab?: string }>;
 }) {
-  const { next } = await searchParams;
-  return <LoginForms nextPath={next} />;
+  const { next, tab } = await searchParams;
+  return (
+    <LoginForms
+      nextPath={next}
+      defaultTab={tab === "signup" ? "signup" : "signin"}
+    />
+  );
 }
 
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; tab?: string }>;
 }) {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-10 px-6 py-12">

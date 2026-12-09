@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { isSeededDemoEmail } from "@/lib/auth/demo";
 import { getBillingProvider } from "@/lib/billing";
 import { BillingConfigError } from "@/lib/billing/provider";
 
@@ -24,6 +25,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Sign in to start checkout." },
       { status: 401 }
+    );
+  }
+
+  if (isSeededDemoEmail(user.email)) {
+    return NextResponse.json(
+      {
+        error:
+          "Seeded demo accounts have fixed tiers so every visitor sees accurate lock states. Create a free reader account on /login to test live Polar sandbox checkout.",
+      },
+      { status: 403 }
     );
   }
 
