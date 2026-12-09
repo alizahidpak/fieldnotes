@@ -116,7 +116,7 @@ describe("Supabase RLS & SQL security enforcement", () => {
 
     expect(error).toBeNull();
     expect(basicRows).toHaveLength(1);
-    expect(basicRows?.[0]?.body.length).toBeGreaterThan(50);
+    expect(basicRows?.[0]?.body?.length ?? 0).toBeGreaterThan(50);
   });
 
   it("allows Gold user to read Gold-eligible (+10d) body, but blocks Premium-only (+1d) body", async () => {
